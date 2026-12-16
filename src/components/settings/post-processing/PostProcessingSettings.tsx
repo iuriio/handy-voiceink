@@ -21,6 +21,7 @@ import { ModelSelect } from "../PostProcessingSettingsApi/ModelSelect";
 import { usePostProcessProviderState } from "../PostProcessingSettingsApi/usePostProcessProviderState";
 import { ShortcutInput } from "../ShortcutInput";
 import { EnhancementBehavior } from "../voiceink/EnhancementBehavior";
+import { VoiceInkSync } from "../voiceink/VoiceInkSync";
 import { useSettings } from "../../../hooks/useSettings";
 
 const PostProcessingSettingsApiComponent: React.FC = () => {
@@ -486,6 +487,13 @@ export const PostProcessingSettings: React.FC = () => {
 
       <SettingsGroup title={t("settings.postProcessing.prompts.title")}>
         <PostProcessingSettingsPrompts />
+      </SettingsGroup>
+
+      <SettingsGroup
+        title={t("settings.voiceinkSync.title")}
+        description={t("settings.voiceinkSync.description")}
+      >
+        <VoiceInkSync />
       </SettingsGroup>
     </div>
   );

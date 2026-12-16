@@ -489,6 +489,9 @@ pub struct AppSettings {
     /// Applied to every transcript, see [`crate::voiceink::replacements`].
     #[serde(default)]
     pub word_replacements: Vec<WordReplacement>,
+    /// Import from VoiceInk's iCloud sync folder, see [`crate::voiceink::sync`].
+    #[serde(default)]
+    pub voiceink_sync: crate::voiceink::sync::VoiceInkSyncSettings,
     #[serde(default)]
     pub model_unload_timeout: ModelUnloadTimeout,
     #[serde(default = "default_word_correction_threshold")]
@@ -1106,6 +1109,7 @@ pub fn get_default_settings() -> AppSettings {
         log_level: default_log_level(),
         custom_words: Vec::new(),
         word_replacements: Vec::new(),
+        voiceink_sync: Default::default(),
         model_unload_timeout: ModelUnloadTimeout::default(),
         word_correction_threshold: default_word_correction_threshold(),
         history_limit: default_history_limit(),

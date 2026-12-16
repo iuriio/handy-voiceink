@@ -922,6 +922,36 @@
           "details": "O Handy usa ggml para processamento rápido e local de fala para texto. Agradecemos ao incrível trabalho de Georgi Gerganov e colaboradores."
         }
       }
+    },
+    "voiceinkSync": {
+      "title": "Sincronização com VoiceInk",
+      "description": "Importa prompts, dicionário, provedor de IA e chaves de API do VoiceInk no seu Mac pelo iCloud Drive. Somente leitura: nada é gravado de volta.",
+      "enabled": {
+        "label": "Importar do VoiceInk",
+        "description": "Observa a pasta de sincronização do VoiceInk e importa sempre que os arquivos mudam. Prompts, palavras e substituições importados são trocados a cada importação; os criados aqui são mantidos."
+      },
+      "folder": {
+        "title": "Pasta de Sincronização",
+        "description": "A pasta em que o VoiceInk grava: iCloud Drive/VoiceInk/Sync. Com o iCloud para Windows costuma ser iCloudDrive\\VoiceInk\\Sync na sua pasta de usuário. Escolher a própria pasta do iCloud Drive também funciona.",
+        "choose": "Escolher...",
+        "useDefault": "Usar Padrão",
+        "none": "Nenhuma pasta definida",
+        "notFound": "Esta pasta ainda não existe. Ative o iCloud Drive no iCloud para Windows e sincronize no VoiceInk do Mac, ou escolha a pasta."
+      },
+      "apiKeys": {
+        "label": "Importar Chaves de API",
+        "description": "Usa as chaves de API que o VoiceInk sincronizou para os provedores que os dois apps suportam. Elas ficam nas configurações deste app."
+      },
+      "now": {
+        "title": "Sincronizar Agora",
+        "description": "Importa tudo de novo, mesmo o que não mudou no VoiceInk. Também restaura o provedor e o modelo sincronizados se você os alterou aqui.",
+        "button": "Sincronizar Agora",
+        "last": "Última importação {{when}} de {{device}}",
+        "never": "Nada importado ainda"
+      },
+      "imported": "Importados {{prompts}} prompts, {{words}} palavras, {{replacements}} substituições e {{apiKeys}} chaves de API",
+      "failed": "Falha na sincronização com VoiceInk",
+      "lastError": "Último problema: {{error}}"
     }
   },
   "footer": {

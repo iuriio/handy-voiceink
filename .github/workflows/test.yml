@@ -47,9 +47,14 @@ jobs:
           retention-days: 7
 
       - name: Check TypeScript bindings are current
-        # Doc comments of commands differ per platform (cfg-gated stubs) and
-        # the committed file comes from macOS, so they are left out.
+        # Compared token by token without the doc comments: the comments of
+        # cfg-gated commands differ per platform, and the committed file may
+        # come from macOS.
         run: |
-          code_only() { grep -vE '^[[:space:]]*(/\*\*|\*)' "$1"; }
+          tokens() { grep -vE '^[[:space:]]*(/\*\*|\*)' "$1" | tr -s '[:space:]' '\n'; }
           git show HEAD:src/bindings.ts > committed-bindings.ts
-          diff <(code_only committed-bindings.ts) <(code_only src/bindings.ts)
+          diff <(tokens committed-bindings.ts) <(tokens src/bindings.ts)
+
+      # A dependency added to Cargo.toml without its Cargo.lock entry.
+      - name: Check Cargo.lock is current
+        run: git diff --exit-code -- src-tauri/Cargo.lock

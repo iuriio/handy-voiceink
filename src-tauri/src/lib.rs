@@ -830,6 +830,11 @@ fn specta_builder() -> Builder<tauri::Wry> {
             voiceink::commands::change_post_process_auto_setting,
             voiceink::commands::change_post_process_timeout_setting,
             voiceink::commands::update_word_replacements,
+            voiceink::commands::change_voiceink_sync_enabled_setting,
+            voiceink::commands::change_voiceink_sync_folder_setting,
+            voiceink::commands::change_voiceink_sync_api_keys_setting,
+            voiceink::commands::get_voiceink_sync_status,
+            voiceink::commands::voiceink_sync_now,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,
@@ -1117,6 +1122,7 @@ fn run_app(cli_args: CliArgs, specta_builder: Builder<tauri::Wry>) {
             app.manage(TranscriptionCoordinator::new(app_handle.clone()));
 
             initialize_core_logic(&app_handle);
+            voiceink::sync::start_watcher(app_handle.clone());
 
             // Secure Input monitor (macOS): detects stuck secure input that
             // silently blocks keyed shortcuts, warns the user, and activates
