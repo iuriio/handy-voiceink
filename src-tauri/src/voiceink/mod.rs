@@ -1,8 +1,10 @@
 //! What this fork adds to Handy, kept in one module so merges from upstream
-//! stay small: VoiceInk-style prompts and automatic post-processing.
+//! stay small: VoiceInk-style prompts, automatic post-processing and word
+//! replacements.
 
 pub mod commands;
 pub mod prompt;
+pub mod replacements;
 
 use crate::settings::AppSettings;
 

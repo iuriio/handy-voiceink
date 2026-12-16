@@ -101,6 +101,18 @@ pub struct LLMPrompt {
     pub synced: bool,
 }
 
+/// "When the transcript says `original`, write `replacement`." `original` may
+/// list several spoken variants separated by commas.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct WordReplacement {
+    pub id: String,
+    pub original: String,
+    pub replacement: String,
+    /// Imported from the VoiceInk sync folder, and replaced by every import.
+    #[serde(default)]
+    pub synced: bool,
+}
+
 /// Request format a post-processing endpoint speaks. Built-in providers have a
 /// fixed format; only the custom provider lets the user change it.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, Type)]
@@ -474,6 +486,9 @@ pub struct AppSettings {
     pub log_level: LogLevel,
     #[serde(default)]
     pub custom_words: Vec<String>,
+    /// Applied to every transcript, see [`crate::voiceink::replacements`].
+    #[serde(default)]
+    pub word_replacements: Vec<WordReplacement>,
     #[serde(default)]
     pub model_unload_timeout: ModelUnloadTimeout,
     #[serde(default = "default_word_correction_threshold")]
@@ -1090,6 +1105,7 @@ pub fn get_default_settings() -> AppSettings {
         debug_mode: false,
         log_level: default_log_level(),
         custom_words: Vec::new(),
+        word_replacements: Vec::new(),
         model_unload_timeout: ModelUnloadTimeout::default(),
         word_correction_threshold: default_word_correction_threshold(),
         history_limit: default_history_limit(),

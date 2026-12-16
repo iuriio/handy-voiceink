@@ -627,6 +627,16 @@
           "traditionalTw": "Geleneksel (Tayvan)",
           "traditionalHk": "Geleneksel (Hong Kong)"
         }
+      },
+      "wordReplacements": {
+        "title": "Word Replacements",
+        "description": "Rewrite words the model keeps getting wrong. Separate several spoken variants with commas; matching ignores case and only replaces whole words.",
+        "originalPlaceholder": "Heard as",
+        "replacementPlaceholder": "Write as",
+        "add": "Add",
+        "remove": "Remove {{word}}",
+        "duplicate": "\"{{word}}\" already has a replacement",
+        "synced": "Synced from VoiceInk; removing it here lasts until the next sync"
       }
     },
     "postProcessing": {

@@ -1739,6 +1739,11 @@ fn post_process_transcription_text(
         );
 
         let text = normalize_transcription_output(&without_fillers);
+        let text = if settings.word_replacements.is_empty() {
+            text
+        } else {
+            crate::voiceink::replacements::apply(&text, &settings.word_replacements)
+        };
         // Short, wordless clips often come back as just "." or "?".
         if text.chars().any(char::is_alphanumeric) {
             text

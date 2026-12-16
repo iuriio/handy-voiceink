@@ -829,6 +829,7 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notices::dismiss_overlay_notice,
             voiceink::commands::change_post_process_auto_setting,
             voiceink::commands::change_post_process_timeout_setting,
+            voiceink::commands::update_word_replacements,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,

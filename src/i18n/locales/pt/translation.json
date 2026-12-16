@@ -627,6 +627,16 @@
           "traditionalTw": "Tradicional (Taiwan)",
           "traditionalHk": "Tradicional (Hong Kong)"
         }
+      },
+      "wordReplacements": {
+        "title": "Substituições de Palavras",
+        "description": "Reescreva palavras que o modelo insiste em errar. Separe variantes faladas com vírgulas; a busca ignora maiúsculas e só troca palavras inteiras.",
+        "originalPlaceholder": "Ouvido como",
+        "replacementPlaceholder": "Escrever como",
+        "add": "Adicionar",
+        "remove": "Remover {{word}}",
+        "duplicate": "\"{{word}}\" já tem uma substituição",
+        "synced": "Sincronizado do VoiceInk; remover aqui vale até a próxima sincronização"
       }
     },
     "postProcessing": {
