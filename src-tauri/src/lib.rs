@@ -684,11 +684,13 @@ pub fn run(cli_args: CliArgs) {
     // Detect portable mode before anything else
     portable::init();
 
-    // Parse console logging directives from RUST_LOG, falling back to info-level logging
-    // when the variable is unset
-    let console_filter = build_console_filter();
+    run_app(cli_args, specta_builder());
+}
 
-    let specta_builder = Builder::<tauri::Wry>::new()
+/// Every command and event the frontend can reach. Its own function so a test
+/// can regenerate `src/bindings.ts` without launching the app.
+fn specta_builder() -> Builder<tauri::Wry> {
+    Builder::<tauri::Wry>::new()
         .commands(collect_commands![
             shortcut::change_binding,
             shortcut::reset_binding,
@@ -833,7 +835,13 @@ pub fn run(cli_args: CliArgs) {
             transcription_coordinator::RecordingStateEvent,
             actions::TranscriptionCompleteEvent,
             notices::NoticesChanged,
-        ]);
+        ])
+}
+
+fn run_app(cli_args: CliArgs, specta_builder: Builder<tauri::Wry>) {
+    // Parse console logging directives from RUST_LOG, falling back to info-level logging
+    // when the variable is unset
+    let console_filter = build_console_filter();
 
     #[cfg(debug_assertions)] // <- Only export on non-release builds
     specta_builder
@@ -1221,4 +1229,22 @@ pub fn run(cli_args: CliArgs) {
         // could block quitting behind a hung model load.
         _ => {}
     });
+}
+
+/// Regenerates `src/bindings.ts` from the command list, exactly as a debug run
+/// of the app does. CI runs it and fails if the committed file is out of date,
+/// so bindings can be kept current without launching the app.
+#[cfg(all(test, debug_assertions))]
+mod bindings_tests {
+    use super::{specta_builder, BigIntExportBehavior, Typescript};
+
+    #[test]
+    fn export_typescript_bindings() {
+        specta_builder()
+            .export(
+                Typescript::default().bigint(BigIntExportBehavior::Number),
+                "../src/bindings.ts",
+            )
+            .expect("Failed to export typescript bindings");
+    }
 }

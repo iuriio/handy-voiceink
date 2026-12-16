@@ -1,0 +1,67 @@
+name: "Fork: Windows build"
+
+# This fork's own build. Upstream's build workflows expect upstream's signing
+# secrets and cover seven platforms; they are disabled in the fork's Actions
+# settings. This one builds the unsigned Windows x64 installers on every push
+# to main and, when asked, attaches them to a prerelease.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Attach the installers to a new prerelease"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.publish && 'publish' || 'build' }}
+  cancel-in-progress: ${{ !inputs.publish }}
+
+jobs:
+  build:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/build.yml
+    with:
+      platform: "windows-latest"
+      target: "x86_64-pc-windows-msvc"
+      build-args: ""
+      sign-binaries: false
+      asset-prefix: "handy-voiceink"
+      upload-artifacts: true
+    secrets: inherit
+
+  prerelease:
+    needs: build
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: handy-voiceink-x86_64-pc-windows-msvc
+          path: installers
+
+      - name: Create prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -o '"version": "[^"]*"' src-tauri/tauri.conf.json | cut -d'"' -f4)
+          TAG="v${VERSION}-voiceink.${{ github.run_number }}"
+          mapfile -t FILES < <(find installers -type f \( -name '*.msi' -o -name '*.exe' \))
+          if [ "${#FILES[@]}" -eq 0 ]; then
+            echo "No installers in the build artifact" >&2
+            exit 1
+          fi
+          printf 'Attaching: %s\n' "${FILES[@]}"
+          gh release create "$TAG" "${FILES[@]}" \
+            --prerelease \
+            --target "$GITHUB_SHA" \
+            --title "Handy + VoiceInk sync ${TAG}" \
+            --notes "Unsigned Windows x64 build of this fork (commit ${GITHUB_SHA::7}). Windows SmartScreen will warn on first run: choose More info, then Run anyway. See the README for what the fork adds."
