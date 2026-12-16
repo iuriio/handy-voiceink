@@ -690,6 +690,18 @@
         "cancel": "Zrušit",
         "selectToEdit": "Vyberte výše prompt, abyste zobrazili a upravili jeho podrobnosti.",
         "createFirst": "Klikněte nahoře na 'Vytvořit nový prompt' a vytvořte svůj první prompt pro následné zpracování."
+      },
+      "behavior": {
+        "title": "Behavior",
+        "auto": {
+          "label": "Enhance Every Dictation",
+          "description": "Send every dictation through the selected prompt, not only the ones started with the post-processing hotkey."
+        },
+        "timeout": {
+          "title": "Reply Timeout",
+          "description": "How long to wait for the AI reply before pasting the plain transcript.",
+          "seconds": "seconds"
+        }
       }
     },
     "history": {

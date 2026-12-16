@@ -690,6 +690,18 @@
         "cancel": "إلغاء",
         "selectToEdit": ".اختر مطالبة أعلاه لعرض وتعديل تفاصيلها",
         "createFirst": ".انقر على 'إنشاء مطالبة جديدة' أعلاه لإنشاء أول مطالبة معالجة لاحقة لك"
+      },
+      "behavior": {
+        "title": "Behavior",
+        "auto": {
+          "label": "Enhance Every Dictation",
+          "description": "Send every dictation through the selected prompt, not only the ones started with the post-processing hotkey."
+        },
+        "timeout": {
+          "title": "Reply Timeout",
+          "description": "How long to wait for the AI reply before pasting the plain transcript.",
+          "seconds": "seconds"
+        }
       }
     },
     "history": {

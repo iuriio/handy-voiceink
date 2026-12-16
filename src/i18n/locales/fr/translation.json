@@ -690,6 +690,18 @@
         "cancel": "Annuler",
         "selectToEdit": "Sélectionnez un prompt ci-dessus pour voir et modifier ses détails.",
         "createFirst": "Cliquez sur 'Créer un nouveau prompt' ci-dessus pour créer votre premier prompt de post-traitement."
+      },
+      "behavior": {
+        "title": "Behavior",
+        "auto": {
+          "label": "Enhance Every Dictation",
+          "description": "Send every dictation through the selected prompt, not only the ones started with the post-processing hotkey."
+        },
+        "timeout": {
+          "title": "Reply Timeout",
+          "description": "How long to wait for the AI reply before pasting the plain transcript.",
+          "seconds": "seconds"
+        }
       }
     },
     "history": {

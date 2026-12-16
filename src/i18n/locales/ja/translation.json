@@ -690,6 +690,18 @@
         "cancel": "キャンセル",
         "selectToEdit": "上からプロンプトを選択して、詳細を表示・編集します。",
         "createFirst": "上の「新しいプロンプトを作成」をクリックして、最初の後処理プロンプトを作成してください。"
+      },
+      "behavior": {
+        "title": "Behavior",
+        "auto": {
+          "label": "Enhance Every Dictation",
+          "description": "Send every dictation through the selected prompt, not only the ones started with the post-processing hotkey."
+        },
+        "timeout": {
+          "title": "Reply Timeout",
+          "description": "How long to wait for the AI reply before pasting the plain transcript.",
+          "seconds": "seconds"
+        }
       }
     },
     "history": {

@@ -690,6 +690,18 @@
         "cancel": "Avbryt",
         "selectToEdit": "Välj en prompt ovan för att visa och redigera dess detaljer.",
         "createFirst": "Klicka på 'Skapa ny prompt' ovan för att skapa din första prompt för efterbearbetning."
+      },
+      "behavior": {
+        "title": "Behavior",
+        "auto": {
+          "label": "Enhance Every Dictation",
+          "description": "Send every dictation through the selected prompt, not only the ones started with the post-processing hotkey."
+        },
+        "timeout": {
+          "title": "Reply Timeout",
+          "description": "How long to wait for the AI reply before pasting the plain transcript.",
+          "seconds": "seconds"
+        }
       }
     },
     "history": {

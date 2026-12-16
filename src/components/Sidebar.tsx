@@ -60,7 +60,8 @@ export const SECTIONS_CONFIG = {
     labelKey: "sidebar.postProcessing",
     icon: Sparkles,
     component: PostProcessingSettings,
-    enabled: (settings) => settings?.post_process_enabled ?? false,
+    // Always listed in this fork: the switch lives on the page itself.
+    enabled: () => true,
   },
   debug: {
     labelKey: "sidebar.debug",

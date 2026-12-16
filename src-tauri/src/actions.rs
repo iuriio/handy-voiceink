@@ -15,6 +15,7 @@ use crate::tray::{set_tray_state, TrayIconState};
 use crate::utils::{
     self, show_processing_overlay, show_recording_overlay, show_transcribing_overlay,
 };
+use crate::voiceink::prompt as voiceink_prompt;
 use crate::TranscriptionCoordinator;
 use log::{debug, error, warn};
 use once_cell::sync::Lazy;
@@ -99,11 +100,6 @@ fn finish_without_text(
 }
 
 const CANCELLATION_POLL_INTERVAL: Duration = Duration::from_millis(25);
-
-/// Deadline for the whole post-processing step, retries included. The HTTP
-/// client only bounds connecting, so an endpoint that accepts the request and
-/// never answers would otherwise hold the dictation until a proxy gives up.
-const POST_PROCESS_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Bumped per recording session, so a late paste from an earlier session
 /// doesn't reset the tray or hide the overlay of a newer one.
@@ -257,12 +253,12 @@ async fn post_process_transcription(
         }
     };
 
-    let prompt = match settings
+    let selected_prompt = match settings
         .post_process_prompts
         .iter()
         .find(|prompt| prompt.id == selected_prompt_id)
     {
-        Some(prompt) => prompt.prompt.clone(),
+        Some(prompt) => prompt.clone(),
         None => {
             debug!(
                 "Post-processing skipped because prompt '{}' was not found",
@@ -271,6 +267,8 @@ async fn post_process_transcription(
             return PostProcessOutcome::Failed;
         }
     };
+
+    let prompt = selected_prompt.prompt.clone();
 
     if prompt.trim().is_empty() {
         debug!("Post-processing skipped because the selected prompt is empty");
@@ -293,10 +291,55 @@ async fn post_process_transcription(
     // field the endpoint understands and retries without it if rejected.
     let disable_reasoning = matches!(provider.id.as_str(), "custom" | "openrouter");
 
+    // The dictionary doubles as vocabulary for the model, as in VoiceInk.
+    let vocabulary = &settings.custom_words;
+
+    // A prompt without `${output}` is written the VoiceInk way: instructions
+    // as the system message, the transcript alone as the user message. Apple
+    // Intelligence already works like that through the branch below.
+    if !voiceink_prompt::uses_placeholder(&prompt) && provider.id != APPLE_INTELLIGENCE_PROVIDER_ID
+    {
+        let request =
+            voiceink_prompt::build_chat_request(&selected_prompt, transcription, vocabulary);
+        return match crate::llm_client::send_chat(
+            &provider,
+            api_key,
+            &model,
+            request.system,
+            request.user,
+            disable_reasoning,
+        )
+        .await
+        {
+            Ok(Some(content)) => {
+                let content = strip_invisible_chars(&voiceink_prompt::clean_reply(&content));
+                debug!(
+                    "LLM post-processing succeeded for provider '{}'. Output length: {} chars",
+                    provider.id,
+                    content.len()
+                );
+                PostProcessOutcome::Done(content)
+            }
+            Ok(None) => {
+                error!("LLM API response has no content");
+                PostProcessOutcome::Failed
+            }
+            Err(e) => {
+                error!(
+                    "LLM post-processing failed for provider '{}': {}. Falling back to original transcription.",
+                    provider.id,
+                    e
+                );
+                PostProcessOutcome::Failed
+            }
+        };
+    }
+
     if provider.supports_structured_output {
         debug!("Using structured outputs for provider '{}'", provider.id);
 
-        let system_prompt = build_system_prompt(&prompt);
+        let system_prompt =
+            voiceink_prompt::with_vocabulary(&build_system_prompt(&prompt), vocabulary);
         let user_content = transcription.to_string();
 
         // Handle Apple Intelligence separately since it uses native Swift APIs
@@ -411,7 +454,8 @@ async fn post_process_transcription(
     }
 
     // Legacy mode: Replace ${output} variable in the prompt with the actual text
-    let processed_prompt = prompt.replace("${output}", transcription);
+    let processed_prompt =
+        voiceink_prompt::with_vocabulary(&prompt.replace("${output}", transcription), vocabulary);
     debug!("Processed prompt length: {} chars", processed_prompt.len());
 
     match crate::llm_client::send_chat_completion(
@@ -460,7 +504,16 @@ pub(crate) async fn process_transcription_output(
     transcription: &str,
     post_process: bool,
 ) -> ProcessedTranscription {
-    let settings = get_settings(app);
+    process_transcription_with_settings(get_settings(app), transcription, post_process).await
+}
+
+/// [`process_transcription_output`] with the settings to use given, so a
+/// caller can post-process with something other than the stored choices.
+pub(crate) async fn process_transcription_with_settings(
+    settings: AppSettings,
+    transcription: &str,
+    post_process: bool,
+) -> ProcessedTranscription {
     let mut final_text = transcription.to_string();
     let mut post_processed_text: Option<String> = None;
     let mut post_process_prompt: Option<String> = None;
@@ -468,23 +521,25 @@ pub(crate) async fn process_transcription_output(
 
     if post_process {
         // A reply that's blank once cleaned is no better than none.
-        let outcome = match tokio::time::timeout(
-            POST_PROCESS_TIMEOUT,
-            post_process_transcription(&settings, &final_text),
-        )
-        .await
-        {
-            Ok(PostProcessOutcome::Done(text)) => non_blank_post_processed_text(text)
-                .map_or(PostProcessOutcome::Failed, PostProcessOutcome::Done),
-            Ok(outcome) => outcome,
-            Err(_) => {
-                warn!(
-                    "Post-processing timed out after {:?}; pasting the original transcription",
-                    POST_PROCESS_TIMEOUT
-                );
-                PostProcessOutcome::Failed
-            }
-        };
+        // Deadline for the whole step, retries included. The HTTP client only
+        // bounds connecting, so an endpoint that accepts the request and never
+        // answers would otherwise hold the dictation until a proxy gives up.
+        let timeout = settings.post_process_timeout();
+        let outcome =
+            match tokio::time::timeout(timeout, post_process_transcription(&settings, &final_text))
+                .await
+            {
+                Ok(PostProcessOutcome::Done(text)) => non_blank_post_processed_text(text)
+                    .map_or(PostProcessOutcome::Failed, PostProcessOutcome::Done),
+                Ok(outcome) => outcome,
+                Err(_) => {
+                    warn!(
+                        "Post-processing timed out after {:?}; pasting the original transcription",
+                        timeout
+                    );
+                    PostProcessOutcome::Failed
+                }
+            };
         match outcome {
             PostProcessOutcome::Skipped => {}
             PostProcessOutcome::Failed => post_process_failed = true,
@@ -736,7 +791,8 @@ impl ShortcutAction for TranscribeAction {
         play_feedback_sound(app, SoundType::Stop);
 
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
-        let post_process = self.post_process;
+        let post_process =
+            crate::voiceink::should_post_process(&get_settings(app), self.post_process);
         let cancel_generation = rm.cancel_generation();
 
         tauri::async_runtime::spawn(async move {
@@ -1122,6 +1178,7 @@ mod tests {
     use std::io::{Read, Write};
     use std::net::TcpListener;
     use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::mpsc;
     use std::sync::Arc;
     use std::thread;
     use std::time::Duration;
@@ -1163,6 +1220,51 @@ mod tests {
         format!("http://{address}")
     }
 
+    /// Like `serve_once`, and also hands back the request it received.
+    fn serve_once_capturing(body: &'static str) -> (String, mpsc::Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let (sender, receiver) = mpsc::channel();
+        thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut received = Vec::new();
+            let mut chunk = [0; 4096];
+            // Headers and body may arrive in separate reads.
+            loop {
+                let read = stream.read(&mut chunk).unwrap_or(0);
+                if read == 0 {
+                    break;
+                }
+                received.extend_from_slice(&chunk[..read]);
+                let text = String::from_utf8_lossy(&received);
+                if let Some(header_end) = text.find("\r\n\r\n") {
+                    let body_length = text[..header_end]
+                        .lines()
+                        .find_map(|line| {
+                            let (name, value) = line.split_once(':')?;
+                            if name.eq_ignore_ascii_case("content-length") {
+                                value.trim().parse::<usize>().ok()
+                            } else {
+                                None
+                            }
+                        })
+                        .unwrap_or(0);
+                    if received.len() >= header_end + 4 + body_length {
+                        break;
+                    }
+                }
+            }
+            let response = format!(
+                "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            stream.write_all(response.as_bytes()).unwrap();
+            let _ = sender.send(String::from_utf8_lossy(&received).into_owned());
+        });
+        (format!("http://{address}"), receiver)
+    }
+
     fn run_post_process(settings: &AppSettings, transcription: &str) -> PostProcessOutcome {
         tauri::async_runtime::block_on(post_process_transcription(settings, transcription))
     }
@@ -1189,6 +1291,40 @@ mod tests {
         assert_eq!(
             run_post_process(&post_process_settings(&url), "hello"),
             PostProcessOutcome::Done("polished".to_string())
+        );
+    }
+
+    #[test]
+    fn a_prompt_without_the_placeholder_sends_instructions_and_transcript_apart() {
+        let (url, request) = serve_once_capturing(
+            r#"{"choices":[{"message":{"content":"<think>hm</think>Polished."}}]}"#,
+        );
+        let mut settings = post_process_settings(&url);
+        settings.custom_words = vec!["Tauri".to_string()];
+        let prompt_id = settings.post_process_selected_prompt_id.clone().unwrap();
+        settings
+            .post_process_prompts
+            .iter_mut()
+            .find(|prompt| prompt.id == prompt_id)
+            .unwrap()
+            .prompt = "Fix typos.".to_string();
+
+        assert_eq!(
+            run_post_process(&settings, "hello"),
+            PostProcessOutcome::Done("Polished.".to_string())
+        );
+
+        let request = request.recv_timeout(Duration::from_secs(5)).unwrap();
+        let body: serde_json::Value =
+            serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+        let system = body["messages"][0]["content"].as_str().unwrap();
+        assert_eq!(body["messages"][0]["role"], "system");
+        assert!(system.starts_with("Fix typos.\n\n"));
+        assert!(system.contains("<CUSTOM_VOCABULARY>\nTauri\n</CUSTOM_VOCABULARY>"));
+        assert_eq!(body["messages"][1]["role"], "user");
+        assert_eq!(
+            body["messages"][1]["content"],
+            "\n<TRANSCRIPT>\nhello\n</TRANSCRIPT>"
         );
     }
 

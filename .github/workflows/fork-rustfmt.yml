@@ -1,0 +1,35 @@
+name: "Fork: rustfmt patch"
+
+# Formats the Rust sources and publishes the difference as a patch, for
+# contributors who edit without a local Rust toolchain.
+on:
+  workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "src-tauri/**"
+      - ".github/workflows/fork-rustfmt.yml"
+
+jobs:
+  rustfmt:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Format
+        working-directory: src-tauri
+        run: |
+          rustup component add rustfmt
+          cargo fmt
+
+      - name: Write patch
+        run: git diff > rustfmt.patch
+
+      - name: Upload patch
+        uses: actions/upload-artifact@v7
+        with:
+          name: rustfmt-patch
+          path: rustfmt.patch
+
+      - name: Fail when formatting changed anything
+        run: git diff --exit-code

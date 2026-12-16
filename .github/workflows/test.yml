@@ -47,4 +47,9 @@ jobs:
           retention-days: 7
 
       - name: Check TypeScript bindings are current
-        run: git diff --exit-code -- src/bindings.ts
+        # Doc comments of commands differ per platform (cfg-gated stubs) and
+        # the committed file comes from macOS, so they are left out.
+        run: |
+          code_only() { grep -vE '^[[:space:]]*(/\*\*|\*)' "$1"; }
+          git show HEAD:src/bindings.ts > committed-bindings.ts
+          diff <(code_only committed-bindings.ts) <(code_only src/bindings.ts)

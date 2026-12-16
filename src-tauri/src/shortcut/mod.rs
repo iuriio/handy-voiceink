@@ -1260,6 +1260,8 @@ pub fn add_post_process_prompt(
         id: id.clone(),
         name,
         prompt,
+        use_system_instructions: false,
+        synced: false,
     };
 
     settings.post_process_prompts.push(new_prompt.clone());

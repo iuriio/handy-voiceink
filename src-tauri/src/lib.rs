@@ -33,6 +33,7 @@ mod transcription_hook;
 mod tray;
 mod tray_i18n;
 mod utils;
+mod voiceink;
 pub mod webkit_renderer;
 
 pub use cli::CliArgs;
@@ -826,6 +827,8 @@ fn specta_builder() -> Builder<tauri::Wry> {
             notices::get_active_notices,
             notices::dismiss_notice,
             notices::dismiss_overlay_notice,
+            voiceink::commands::change_post_process_auto_setting,
+            voiceink::commands::change_post_process_timeout_setting,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,

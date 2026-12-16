@@ -145,6 +145,8 @@ const ANTHROPIC_MAX_TOKENS: u32 = 4096;
 struct AnthropicMessagesRequest {
     model: String,
     max_tokens: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    system: Option<String>,
     messages: Vec<ChatMessage>,
 }
 
@@ -411,7 +413,7 @@ pub async fn send_chat_completion(
     disable_reasoning: bool,
 ) -> Result<Option<String>, String> {
     if provider.api_format == PostProcessApiFormat::Anthropic {
-        return send_anthropic_message(provider, api_key, model, prompt).await;
+        return send_anthropic_message(provider, api_key, model, prompt, None).await;
     }
 
     send_chat_completion_with_schema(
@@ -420,6 +422,34 @@ pub async fn send_chat_completion(
         model,
         prompt,
         None,
+        None,
+        disable_reasoning,
+    )
+    .await
+}
+
+/// Send a system prompt plus one user message, in whichever format the
+/// provider speaks. Used for prompts that keep their instructions apart from
+/// the transcript (the VoiceInk style) instead of one `${output}` template.
+pub async fn send_chat(
+    provider: &PostProcessProvider,
+    api_key: String,
+    model: &str,
+    system_prompt: String,
+    user_content: String,
+    disable_reasoning: bool,
+) -> Result<Option<String>, String> {
+    if provider.api_format == PostProcessApiFormat::Anthropic {
+        return send_anthropic_message(provider, api_key, model, user_content, Some(system_prompt))
+            .await;
+    }
+
+    send_chat_completion_with_schema(
+        provider,
+        api_key,
+        model,
+        user_content,
+        Some(system_prompt),
         None,
         disable_reasoning,
     )
@@ -589,6 +619,7 @@ async fn send_anthropic_message(
     api_key: String,
     model: &str,
     prompt: String,
+    system: Option<String>,
 ) -> Result<Option<String>, String> {
     let url = format!("{}/messages", provider.base_url.trim_end_matches('/'));
 
@@ -600,6 +631,7 @@ async fn send_anthropic_message(
     let request_body = AnthropicMessagesRequest {
         model: model.to_string(),
         max_tokens: ANTHROPIC_MAX_TOKENS,
+        system,
         messages: vec![ChatMessage {
             role: "user".to_string(),
             content: prompt,
@@ -972,6 +1004,7 @@ mod tests {
         let request = AnthropicMessagesRequest {
             model: "claude-haiku".to_string(),
             max_tokens: ANTHROPIC_MAX_TOKENS,
+            system: None,
             messages: vec![ChatMessage {
                 role: "user".to_string(),
                 content: "hi".to_string(),
@@ -979,6 +1012,7 @@ mod tests {
         };
         let json = serde_json::to_value(&request).unwrap();
         assert_eq!(json["max_tokens"], ANTHROPIC_MAX_TOKENS);
+        assert!(json.get("system").is_none());
         assert_eq!(json["messages"][0]["role"], "user");
         assert!(json.get("stream").is_none());
         assert!(json.get("reasoning_effort").is_none());
