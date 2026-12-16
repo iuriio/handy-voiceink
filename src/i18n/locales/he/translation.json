@@ -922,6 +922,36 @@
           "details": "Handy משתמש ב-ggml לתמלול מהיר ומקומי. תודה לעבודה המדהימה של Georgi Gerganov וכל התורמים."
         }
       }
+    },
+    "voiceinkSync": {
+      "title": "VoiceInk Sync",
+      "description": "Import prompts, dictionary, AI provider and API keys from VoiceInk on your Mac through iCloud Drive. Read-only: nothing is written back.",
+      "enabled": {
+        "label": "Import from VoiceInk",
+        "description": "Watch VoiceInk's sync folder and import whenever its files change. Imported prompts, words and replacements are replaced by each import; the ones you create here are kept."
+      },
+      "folder": {
+        "title": "Sync Folder",
+        "description": "The folder VoiceInk writes to: iCloud Drive/VoiceInk/Sync. With iCloud for Windows that is usually iCloudDrive\\VoiceInk\\Sync in your user folder. Choosing iCloud Drive itself works too.",
+        "choose": "Choose...",
+        "useDefault": "Use Default",
+        "none": "No folder set",
+        "notFound": "This folder does not exist yet. Turn on iCloud Drive in iCloud for Windows and sync in VoiceInk on the Mac, or choose the folder."
+      },
+      "apiKeys": {
+        "label": "Import API Keys",
+        "description": "Take the API keys VoiceInk synced for the providers both apps support. They are stored in this app's settings."
+      },
+      "now": {
+        "title": "Sync Now",
+        "description": "Import everything again, even what has not changed in VoiceInk. This also restores the synced provider and model if you changed them here.",
+        "button": "Sync Now",
+        "last": "Last import {{when}} from {{device}}",
+        "never": "Nothing imported yet"
+      },
+      "imported": "Imported {{prompts}} prompts, {{words}} words, {{replacements}} replacements and {{apiKeys}} API keys",
+      "failed": "VoiceInk sync failed",
+      "lastError": "Last problem: {{error}}"
     }
   },
   "footer": {

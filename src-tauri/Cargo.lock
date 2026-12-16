@@ -2464,6 +2464,7 @@ version = "0.10.3"
 dependencies = [
  "anyhow",
  "arboard",
+ "base64 0.22.1",
  "chrono",
  "clap",
  "earshot",
@@ -2487,6 +2488,7 @@ dependencies = [
  "objc2-service-management",
  "once_cell",
  "opusic-sys",
+ "plist",
  "rdev",
  "regex",
  "reqwest 0.12.28",

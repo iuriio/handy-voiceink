@@ -93,6 +93,10 @@ specta = "=2.0.0-rc.22"
 specta-typescript = "0.0.9"
 tauri-specta = { version = "=2.0.0-rc.21", features = ["derive", "typescript"] }
 tauri-plugin-dialog = "2.6"
+# VoiceInk sync files: base64 payloads, and preferences as a property list.
+# Both are already in the dependency tree through Tauri.
+base64 = "0.22"
+plist = "1"
 hf-hub = { git = "https://github.com/cjpais/hf-hub", branch = "cancellable-downloads", features = [
   "tokio",
 ] }
