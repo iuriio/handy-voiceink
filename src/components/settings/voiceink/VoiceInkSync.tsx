@@ -68,6 +68,7 @@ export const VoiceInkSync: React.FC = () => {
           words: report.words,
           replacements: report.replacements,
           apiKeys: report.api_keys,
+          modes: report.modes,
         }),
         detail:
           report.problems.length > 0 ? report.problems.join("\n") : undefined,

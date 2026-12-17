@@ -6,6 +6,7 @@ import type {
   AudioDevice,
   PostProcessApiFormat,
   WordReplacement,
+  DictationMode,
   ChineseScript,
   TranscribeAcceleratorSetting,
   ShortcutActivation,
@@ -147,6 +148,10 @@ const settingUpdaters: {
   custom_words: (value) => commands.updateCustomWords(value as string[]),
   word_replacements: (value) =>
     commands.updateWordReplacements(value as WordReplacement[]),
+  dictation_modes_enabled: (value) =>
+    commands.changeDictationModesEnabledSetting(value as boolean),
+  dictation_modes: (value) =>
+    commands.updateDictationModes(value as DictationMode[]),
   word_correction_threshold: (value) =>
     commands.changeWordCorrectionThresholdSetting(value as number),
   paste_delay_ms: (value) =>

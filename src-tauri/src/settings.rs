@@ -113,6 +113,52 @@ pub struct WordReplacement {
     pub synced: bool,
 }
 
+/// A Mac application of a mode synced from VoiceInk.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct MacApp {
+    pub bundle_id: String,
+    #[serde(default)]
+    pub name: String,
+}
+
+/// Post-processing choices for the applications it lists, see
+/// [`crate::voiceink::modes`].
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Type)]
+pub struct DictationMode {
+    pub id: String,
+    pub name: String,
+    #[serde(default = "default_mode_enabled")]
+    pub enabled: bool,
+    /// Applies when no mode lists the foreground application.
+    #[serde(default)]
+    pub is_default: bool,
+    /// Process names, e.g. "chrome.exe"; case and ".exe" do not matter.
+    /// Entered here, and kept when a synced mode is imported again.
+    #[serde(default)]
+    pub apps: Vec<String>,
+    /// The Mac applications of a mode synced from VoiceInk. Matched to
+    /// Windows processes through a table of well-known applications.
+    #[serde(default)]
+    pub mac_apps: Vec<MacApp>,
+    /// Post-process dictations in this mode without the dedicated shortcut.
+    #[serde(default)]
+    pub ai_enhancement_enabled: bool,
+    /// `None` keeps the globally selected prompt, provider or model.
+    #[serde(default)]
+    pub prompt_id: Option<String>,
+    #[serde(default)]
+    pub provider_id: Option<String>,
+    #[serde(default)]
+    pub model: Option<String>,
+    /// Imported from the VoiceInk sync folder, and replaced by every import.
+    #[serde(default)]
+    pub synced: bool,
+}
+
+fn default_mode_enabled() -> bool {
+    true
+}
+
 /// Request format a post-processing endpoint speaks. Built-in providers have a
 /// fixed format; only the custom provider lets the user change it.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, Default, PartialEq, Eq, Type)]
@@ -489,6 +535,11 @@ pub struct AppSettings {
     /// Applied to every transcript, see [`crate::voiceink::replacements`].
     #[serde(default)]
     pub word_replacements: Vec<WordReplacement>,
+    /// Whether [`AppSettings::dictation_modes`] are applied.
+    #[serde(default)]
+    pub dictation_modes_enabled: bool,
+    #[serde(default)]
+    pub dictation_modes: Vec<DictationMode>,
     /// Import from VoiceInk's iCloud sync folder, see [`crate::voiceink::sync`].
     #[serde(default)]
     pub voiceink_sync: crate::voiceink::sync::VoiceInkSyncSettings,
@@ -1109,6 +1160,8 @@ pub fn get_default_settings() -> AppSettings {
         log_level: default_log_level(),
         custom_words: Vec::new(),
         word_replacements: Vec::new(),
+        dictation_modes_enabled: false,
+        dictation_modes: Vec::new(),
         voiceink_sync: Default::default(),
         model_unload_timeout: ModelUnloadTimeout::default(),
         word_correction_threshold: default_word_correction_threshold(),

@@ -925,7 +925,7 @@
     },
     "voiceinkSync": {
       "title": "Sincronização com VoiceInk",
-      "description": "Importa prompts, dicionário, provedor de IA e chaves de API do VoiceInk no seu Mac pelo iCloud Drive. Somente leitura: nada é gravado de volta.",
+      "description": "Importa prompts, dicionário, provedor de IA, chaves de API e modos do VoiceInk no seu Mac pelo iCloud Drive. Somente leitura: nada é gravado de volta.",
       "enabled": {
         "label": "Importar do VoiceInk",
         "description": "Observa a pasta de sincronização do VoiceInk e importa sempre que os arquivos mudam. Prompts, palavras e substituições importados são trocados a cada importação; os criados aqui são mantidos."
@@ -949,9 +949,38 @@
         "last": "Última importação {{when}} de {{device}}",
         "never": "Nada importado ainda"
       },
-      "imported": "Importados {{prompts}} prompts, {{words}} palavras, {{replacements}} substituições e {{apiKeys}} chaves de API",
+      "imported": "Importados {{prompts}} prompts, {{words}} palavras, {{replacements}} substituições, {{apiKeys}} chaves de API e {{modes}} modos",
       "failed": "Falha na sincronização com VoiceInk",
       "lastError": "Último problema: {{error}}"
+    },
+    "modes": {
+      "title": "Modos",
+      "description": "Escolha o prompt, o provedor e o modelo conforme o aplicativo em que você dita.",
+      "use": {
+        "label": "Usar Modos",
+        "description": "Vale o primeiro modo ativo que lista o aplicativo em primeiro plano, senão o modo padrão, senão as configurações acima. O modo também decide se o ditado é melhorado sem o atalho de pós-processamento."
+      },
+      "lastApp": {
+        "title": "App do Último Ditado",
+        "description": "O nome do processo do aplicativo em que o último ditado começou. Adicione esse nome a um modo para ele valer ali. Lido apenas no Windows.",
+        "none": "Nenhum ainda",
+        "refresh": "Atualizar"
+      },
+      "add": "Adicionar Modo",
+      "remove": "Remover",
+      "newName": "Novo modo",
+      "namePlaceholder": "Nome do modo",
+      "enabled": "Ativar {{name}}",
+      "synced": "Sincronizado do VoiceInk",
+      "apps": "Aplicativos",
+      "appsPlaceholder": "chrome.exe, outlook.exe",
+      "macApps": "No Mac: {{apps}}",
+      "default": "Modo padrão",
+      "enhance": "Melhoria com IA",
+      "prompt": "Prompt",
+      "provider": "Provedor e modelo",
+      "modelPlaceholder": "Modelo",
+      "global": "Igual ao de cima"
     }
   },
   "footer": {

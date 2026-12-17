@@ -1,7 +1,7 @@
 //! Tauri commands for the settings this fork adds.
 
 use super::sync::{self, VoiceInkSyncReport, VoiceInkSyncStatus};
-use crate::settings::{self, WordReplacement, POST_PROCESS_TIMEOUT_SECS};
+use crate::settings::{self, DictationMode, WordReplacement, POST_PROCESS_TIMEOUT_SECS};
 use tauri::AppHandle;
 
 #[tauri::command]
@@ -97,6 +97,68 @@ pub async fn voiceink_sync_now(app: AppHandle) -> Result<VoiceInkSyncReport, Str
         .map_err(|error| format!("The import did not finish: {error}"))?
 }
 
+#[tauri::command]
+#[specta::specta]
+pub fn change_dictation_modes_enabled_setting(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.dictation_modes_enabled = enabled;
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+/// Replaces the whole list of modes.
+#[tauri::command]
+#[specta::specta]
+pub fn update_dictation_modes(app: AppHandle, modes: Vec<DictationMode>) -> Result<(), String> {
+    let mut settings = settings::get_settings(&app);
+    settings.dictation_modes = normalize_dictation_modes(modes);
+    settings::write_settings(&app, settings);
+    Ok(())
+}
+
+/// The application the last dictation was started in, as modes see it
+/// (e.g. "chrome.exe"). `None` before the first dictation and on platforms
+/// where the foreground application is not read.
+#[tauri::command]
+#[specta::specta]
+pub fn get_last_dictation_app() -> Result<Option<String>, String> {
+    Ok(super::modes::dictation_app())
+}
+
+/// Tidies modes before they are stored: ids for new ones, blank choices as
+/// "use the global one", and at most one default mode (the first marked).
+fn normalize_dictation_modes(modes: Vec<DictationMode>) -> Vec<DictationMode> {
+    let now = chrono::Utc::now().timestamp_millis();
+    let blank_as_none = |value: Option<String>| {
+        value
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+    };
+    let mut has_default = false;
+    modes
+        .into_iter()
+        .enumerate()
+        .map(|(index, mut mode)| {
+            if mode.id.trim().is_empty() {
+                mode.id = format!("mode_{now}_{index}");
+            }
+            mode.name = mode.name.trim().to_string();
+            mode.apps = mode
+                .apps
+                .iter()
+                .map(|app| app.trim().to_string())
+                .filter(|app| !app.is_empty())
+                .collect();
+            mode.prompt_id = blank_as_none(mode.prompt_id);
+            mode.provider_id = blank_as_none(mode.provider_id);
+            mode.model = blank_as_none(mode.model);
+            mode.is_default = mode.is_default && !has_default;
+            has_default |= mode.is_default;
+            mode
+        })
+        .collect()
+}
+
 fn normalize_word_replacements(replacements: Vec<WordReplacement>) -> Vec<WordReplacement> {
     let now = chrono::Utc::now().timestamp_millis();
     replacements
@@ -127,6 +189,34 @@ mod tests {
             replacement: "x".to_string(),
             synced: false,
         }
+    }
+
+    #[test]
+    fn saved_modes_are_tidied() {
+        let mode = |id: &str, is_default: bool| DictationMode {
+            id: id.to_string(),
+            name: " Mail ".to_string(),
+            enabled: true,
+            is_default,
+            apps: vec![" outlook.exe ".to_string(), "  ".to_string()],
+            mac_apps: Vec::new(),
+            ai_enhancement_enabled: true,
+            prompt_id: Some("  ".to_string()),
+            provider_id: Some(" groq ".to_string()),
+            model: None,
+            synced: false,
+        };
+
+        let saved = normalize_dictation_modes(vec![mode("", true), mode("b", true)]);
+
+        assert!(saved[0].id.starts_with("mode_"));
+        assert_eq!(saved[0].name, "Mail");
+        assert_eq!(saved[0].apps, vec!["outlook.exe"]);
+        assert_eq!(saved[0].prompt_id, None);
+        assert_eq!(saved[0].provider_id.as_deref(), Some("groq"));
+        // Only one mode can be the default.
+        assert!(saved[0].is_default);
+        assert!(!saved[1].is_default);
     }
 
     #[test]

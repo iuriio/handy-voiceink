@@ -5,9 +5,13 @@
 //! created here is never touched.
 
 use super::format::{
-    ApiKeyOwner, SyncedCustomProvider, SyncedDictionary, SyncedPreferences, SyncedPrompt,
+    ApiKeyOwner, SyncedCustomProvider, SyncedDictionary, SyncedMode, SyncedPreferences,
+    SyncedPrompt,
 };
-use crate::settings::{AppSettings, LLMPrompt, WordReplacement, POST_PROCESS_TIMEOUT_SECS};
+use crate::settings::{
+    AppSettings, DictationMode, LLMPrompt, MacApp, WordReplacement, POST_PROCESS_TIMEOUT_SECS,
+};
+use std::collections::HashMap;
 use crate::voiceink::replacements::parse_variants;
 use std::collections::HashSet;
 
@@ -272,6 +276,66 @@ pub fn apply_api_keys(
     placed
 }
 
+/// Replaces the synced modes with `modes`. The Windows process names the
+/// user added to a synced mode are kept, since VoiceInk knows nothing of
+/// them. Returns how many came in.
+pub fn apply_modes(settings: &mut AppSettings, modes: &[SyncedMode]) -> usize {
+    let mut local_apps: HashMap<String, Vec<String>> = HashMap::new();
+    settings.dictation_modes.retain(|mode| {
+        if mode.synced {
+            local_apps.insert(mode.id.clone(), mode.apps.clone());
+        }
+        !mode.synced
+    });
+    let mut taken: HashSet<String> = settings
+        .dictation_modes
+        .iter()
+        .map(|mode| mode.id.clone())
+        .collect();
+
+    let mut imported = 0;
+    for mode in modes {
+        if !taken.insert(mode.id.clone()) {
+            continue;
+        }
+        let provider_id = mode
+            .ai_provider
+            .as_deref()
+            .and_then(handy_provider_id)
+            .filter(|id| has_provider(settings, id))
+            .map(str::to_string);
+        let name = mode.name.trim();
+        settings.dictation_modes.push(DictationMode {
+            id: mode.id.clone(),
+            name: if name.is_empty() {
+                "VoiceInk mode".to_string()
+            } else {
+                name.to_string()
+            },
+            enabled: mode.enabled,
+            is_default: mode.is_default,
+            apps: local_apps.remove(&mode.id).unwrap_or_default(),
+            mac_apps: mode
+                .apps
+                .iter()
+                .map(|app| MacApp {
+                    bundle_id: app.bundle_identifier.clone(),
+                    name: app.app_name.clone(),
+                })
+                .collect(),
+            ai_enhancement_enabled: mode.ai_enhancement_enabled,
+            prompt_id: mode.prompt_id.clone(),
+            // The model belongs to the provider: without one Handy can use,
+            // it is left to the global choice too.
+            model: provider_id.as_ref().and(mode.ai_model.clone()),
+            provider_id,
+            synced: true,
+        });
+        imported += 1;
+    }
+    imported
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::format::{self, fixtures::*};
@@ -487,6 +551,79 @@ mod tests {
                 .map(String::as_str),
             Some(FAKE_CUSTOM_KEY)
         );
+    }
+
+    fn modes() -> Vec<SyncedMode> {
+        format::parse_modes(&modes_payload()).unwrap()
+    }
+
+    #[test]
+    fn modes_come_in_with_provider_prompt_and_mac_apps() {
+        let mut settings = get_default_settings();
+
+        assert_eq!(apply_modes(&mut settings, &modes()), 2);
+
+        let email = &settings.dictation_modes[0];
+        assert_eq!(email.id, EMAIL_MODE_ID);
+        assert_eq!(email.name, "Email");
+        assert!(email.synced && email.enabled && email.ai_enhancement_enabled);
+        assert_eq!(email.prompt_id.as_deref(), Some(EMAIL_PROMPT_ID));
+        assert_eq!(email.provider_id.as_deref(), Some("openai"));
+        assert_eq!(email.model.as_deref(), Some("example-openai-model"));
+        assert_eq!(email.mac_apps.len(), 2);
+        assert_eq!(email.mac_apps[0].bundle_id, "com.microsoft.Outlook");
+        assert!(email.apps.is_empty());
+        assert!(settings.dictation_modes[1].is_default);
+
+        // Once modes are on, the synced mode applies to Outlook on Windows.
+        settings.dictation_modes_enabled = true;
+        let resolved = crate::voiceink::modes::resolve_mode(&settings, Some("OUTLOOK.EXE"));
+        assert_eq!(resolved.map(|mode| mode.id.as_str()), Some(EMAIL_MODE_ID));
+        let fallback = crate::voiceink::modes::resolve_mode(&settings, Some("notepad.exe"));
+        assert_eq!(fallback.map(|mode| mode.id.as_str()), Some(DEFAULT_MODE_ID));
+    }
+
+    #[test]
+    fn a_second_import_keeps_local_modes_and_added_process_names() {
+        let mut settings = get_default_settings();
+        apply_modes(&mut settings, &modes());
+        settings.dictation_modes[0].apps = vec!["thunderbird.exe".to_string()];
+        settings.dictation_modes.push(DictationMode {
+            id: "local".to_string(),
+            name: "Mine".to_string(),
+            enabled: true,
+            is_default: false,
+            apps: vec!["notepad.exe".to_string()],
+            mac_apps: Vec::new(),
+            ai_enhancement_enabled: false,
+            prompt_id: None,
+            provider_id: None,
+            model: None,
+            synced: false,
+        });
+
+        // VoiceInk deleted the default mode.
+        let mut remaining = modes();
+        remaining.truncate(1);
+        assert_eq!(apply_modes(&mut settings, &remaining), 1);
+
+        let ids: Vec<&str> = settings
+            .dictation_modes
+            .iter()
+            .map(|mode| mode.id.as_str())
+            .collect();
+        assert_eq!(ids, vec!["local", EMAIL_MODE_ID]);
+        assert_eq!(settings.dictation_modes[1].apps, vec!["thunderbird.exe"]);
+    }
+
+    #[test]
+    fn a_mode_with_a_provider_handy_lacks_keeps_the_global_one() {
+        let mut settings = get_default_settings();
+        let mut modes = modes();
+        modes[0].ai_provider = Some("Ollama".to_string());
+        apply_modes(&mut settings, &modes);
+        assert_eq!(settings.dictation_modes[0].provider_id, None);
+        assert_eq!(settings.dictation_modes[0].model, None);
     }
 
     #[test]

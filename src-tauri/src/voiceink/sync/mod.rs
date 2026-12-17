@@ -1,6 +1,7 @@
 //! Read-only import of VoiceInk's settings from its iCloud Drive sync folder.
 //!
-//! VoiceInk on a Mac keeps prompts, dictionary, provider choice and API keys
+//! VoiceInk on a Mac keeps prompts, dictionary, provider choice, API keys and
+//! modes
 //! in `iCloud Drive/VoiceInk/Sync`. iCloud for Windows mirrors that folder to
 //! the PC, where this module reads it: when the files change, and on request.
 //! Nothing is ever written to the folder.
@@ -79,6 +80,7 @@ pub struct VoiceInkSyncReport {
     pub words: u32,
     pub replacements: u32,
     pub api_keys: u32,
+    pub modes: u32,
     /// The post-processing provider selected to follow VoiceInk's choice.
     pub provider: Option<String>,
     /// Sections that could not be read, as "section: reason".
@@ -238,6 +240,9 @@ pub fn apply_contents(
                 // Already reported above.
                 None => continue,
             },
+            Section::Modes => format::parse_modes(&envelope.payload).map(|modes| {
+                report.modes = import::apply_modes(settings, &modes) as u32;
+            }),
             Section::ApiKeys => format::parse_api_keys(&envelope.payload).map(|keys| {
                 let custom_provider = preferences
                     .as_ref()
@@ -359,8 +364,13 @@ pub fn sync(app: &AppHandle, force: bool) -> Result<VoiceInkSyncReport, String> 
     if !report.sections.is_empty() {
         // Counts only: the sections hold prompts and API keys.
         info!(
-            "VoiceInk sync imported {:?}: {} prompts, {} words, {} replacements, {} API keys",
-            report.sections, report.prompts, report.words, report.replacements, report.api_keys
+            "VoiceInk sync imported {:?}: {} prompts, {} words, {} replacements, {} API keys, {} modes",
+            report.sections,
+            report.prompts,
+            report.words,
+            report.replacements,
+            report.api_keys,
+            report.modes
         );
     }
     for problem in &report.problems {
@@ -426,6 +436,11 @@ mod tests {
             envelope(revision, &api_keys_payload()),
         )
         .unwrap();
+        std::fs::write(
+            folder.join("modes.json"),
+            envelope(revision, &modes_payload()),
+        )
+        .unwrap();
     }
 
     #[test]
@@ -447,11 +462,13 @@ mod tests {
                     "dictionary".to_string(),
                     "preferences".to_string(),
                     "apiKeys".to_string(),
+                    "modes".to_string(),
                 ],
                 prompts: 2,
                 words: 2,
                 replacements: 2,
                 api_keys: 2,
+                modes: 2,
                 provider: Some("groq".to_string()),
                 problems: Vec::new(),
             }
@@ -465,7 +482,8 @@ mod tests {
             settings.post_process_api_keys.get("custom").map(String::as_str),
             Some(FAKE_CUSTOM_KEY)
         );
-        assert_eq!(settings.voiceink_sync.revisions.len(), 4);
+        assert_eq!(settings.voiceink_sync.revisions.len(), 5);
+        assert_eq!(settings.dictation_modes.len(), 2);
         assert_eq!(
             settings.voiceink_sync.last_source.as_deref(),
             Some("Test Mac")
@@ -499,7 +517,7 @@ mod tests {
 
         settings.post_process_provider_id = "openai".to_string();
         let forced = apply_contents(&mut settings, &read_folder(folder.path()), true);
-        assert_eq!(forced.sections.len(), 4);
+        assert_eq!(forced.sections.len(), 5);
         assert_eq!(settings.post_process_provider_id, "groq");
     }
 
@@ -535,7 +553,7 @@ mod tests {
 
         let report = apply_contents(&mut settings, &read_folder(folder.path()), false);
 
-        assert_eq!(report.sections, vec!["dictionary", "preferences"]);
+        assert_eq!(report.sections, vec!["dictionary", "preferences", "modes"]);
         assert_eq!(report.problems.len(), 2);
         assert!(report.problems[0].starts_with("prompts: "));
         assert!(report.problems[1].starts_with("apiKeys: "));

@@ -507,6 +507,22 @@ pub(crate) async fn process_transcription_output(
     process_transcription_with_settings(get_settings(app), transcription, post_process).await
 }
 
+/// [`process_transcription_output`] with a mode's prompt, provider and model
+/// in place of the global ones.
+async fn process_transcription_output_in_mode(
+    app: &AppHandle,
+    transcription: &str,
+    post_process: bool,
+    mode: Option<&crate::settings::DictationMode>,
+) -> ProcessedTranscription {
+    let settings = get_settings(app);
+    let settings = match mode {
+        Some(mode) => crate::voiceink::modes::settings_for_mode(&settings, mode),
+        None => settings,
+    };
+    process_transcription_with_settings(settings, transcription, post_process).await
+}
+
 /// [`process_transcription_output`] with the settings to use given, so a
 /// caller can post-process with something other than the stored choices.
 pub(crate) async fn process_transcription_with_settings(
@@ -572,6 +588,10 @@ impl ShortcutAction for TranscribeAction {
     fn start(&self, app: &AppHandle, binding_id: &str, _shortcut_str: &str) {
         let start_time = Instant::now();
         debug!("TranscribeAction::start called for binding: {}", binding_id);
+
+        // Before anything of ours can take the foreground: the application
+        // being dictated into picks the mode when the recording stops.
+        crate::voiceink::modes::remember_dictation_app();
 
         // Load model in the background
         let tm = app.state::<Arc<TranscriptionManager>>();
@@ -791,8 +811,20 @@ impl ShortcutAction for TranscribeAction {
         play_feedback_sound(app, SoundType::Stop);
 
         let binding_id = binding_id.to_string(); // Clone binding_id for the async task
+        // The mode of the application the dictation was started in picks the
+        // prompt, provider and model, and whether to post-process at all.
+        let stored_settings = get_settings(app);
+        let dictation_app = crate::voiceink::modes::dictation_app();
+        let mode = crate::voiceink::modes::resolve_mode(&stored_settings, dictation_app.as_deref());
+        if let Some(mode) = mode {
+            debug!(
+                "Dictation in {:?} uses mode '{}'",
+                dictation_app, mode.name
+            );
+        }
         let post_process =
-            crate::voiceink::should_post_process(&get_settings(app), self.post_process);
+            crate::voiceink::should_post_process(&stored_settings, self.post_process, mode);
+        let mode = mode.cloned();
         let cancel_generation = rm.cancel_generation();
 
         tauri::async_runtime::spawn(async move {
@@ -895,7 +927,12 @@ impl ShortcutAction for TranscribeAction {
                                 }
                             }
                             let Some(processed) = complete_unless_cancelled(
-                                process_transcription_output(&ah, &transcription, post_process),
+                                process_transcription_output_in_mode(
+                                    &ah,
+                                    &transcription,
+                                    post_process,
+                                    mode.as_ref(),
+                                ),
                                 || rm.was_cancelled_since(cancel_generation),
                             )
                             .await

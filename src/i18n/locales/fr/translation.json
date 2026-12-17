@@ -925,7 +925,7 @@
     },
     "voiceinkSync": {
       "title": "VoiceInk Sync",
-      "description": "Import prompts, dictionary, AI provider and API keys from VoiceInk on your Mac through iCloud Drive. Read-only: nothing is written back.",
+      "description": "Import prompts, dictionary, AI provider, API keys and modes from VoiceInk on your Mac through iCloud Drive. Read-only: nothing is written back.",
       "enabled": {
         "label": "Import from VoiceInk",
         "description": "Watch VoiceInk's sync folder and import whenever its files change. Imported prompts, words and replacements are replaced by each import; the ones you create here are kept."
@@ -949,9 +949,38 @@
         "last": "Last import {{when}} from {{device}}",
         "never": "Nothing imported yet"
       },
-      "imported": "Imported {{prompts}} prompts, {{words}} words, {{replacements}} replacements and {{apiKeys}} API keys",
+      "imported": "Imported {{prompts}} prompts, {{words}} words, {{replacements}} replacements, {{apiKeys}} API keys and {{modes}} modes",
       "failed": "VoiceInk sync failed",
       "lastError": "Last problem: {{error}}"
+    },
+    "modes": {
+      "title": "Modes",
+      "description": "Pick the prompt, provider and model by the application you dictate into.",
+      "use": {
+        "label": "Use Modes",
+        "description": "The first enabled mode that lists the foreground application applies, else the default mode, else the settings above. A mode also decides whether the dictation is enhanced without the post-processing hotkey."
+      },
+      "lastApp": {
+        "title": "Last Dictation App",
+        "description": "The process name of the application the last dictation was started in. Add this name to a mode to have it apply there. Read on Windows only.",
+        "none": "None yet",
+        "refresh": "Refresh"
+      },
+      "add": "Add Mode",
+      "remove": "Remove",
+      "newName": "New mode",
+      "namePlaceholder": "Mode name",
+      "enabled": "Enable {{name}}",
+      "synced": "Synced from VoiceInk",
+      "apps": "Applications",
+      "appsPlaceholder": "chrome.exe, outlook.exe",
+      "macApps": "On the Mac: {{apps}}",
+      "default": "Default mode",
+      "enhance": "AI enhancement",
+      "prompt": "Prompt",
+      "provider": "Provider and model",
+      "modelPlaceholder": "Model",
+      "global": "Same as above"
     }
   },
   "footer": {

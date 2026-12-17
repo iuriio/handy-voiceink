@@ -21,14 +21,18 @@ pub enum Section {
     Dictionary,
     Preferences,
     ApiKeys,
+    Modes,
 }
 
 impl Section {
-    pub const ALL: [Section; 4] = [
+    /// In the order they are applied: modes last, since they refer to
+    /// prompts and providers.
+    pub const ALL: [Section; 5] = [
         Section::Prompts,
         Section::Dictionary,
         Section::Preferences,
         Section::ApiKeys,
+        Section::Modes,
     ];
 
     /// VoiceInk's name for the section, also the file's base name.
@@ -38,6 +42,7 @@ impl Section {
             Section::Dictionary => "dictionary",
             Section::Preferences => "preferences",
             Section::ApiKeys => "apiKeys",
+            Section::Modes => "modes",
         }
     }
 
@@ -131,6 +136,99 @@ struct SyncedWord {
     word: String,
 }
 
+/// An application a VoiceInk mode applies to.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct SyncedApp {
+    #[serde(rename = "bundleIdentifier", default)]
+    pub bundle_identifier: String,
+    #[serde(rename = "appName", default)]
+    pub app_name: String,
+}
+
+#[derive(Deserialize)]
+struct SyncedTriggerGroup {
+    #[serde(rename = "appConfigs")]
+    app_configs: Option<Vec<SyncedApp>>,
+}
+
+#[derive(Deserialize)]
+struct RawMode {
+    id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(rename = "isEnabled", default = "default_true")]
+    is_enabled: bool,
+    #[serde(rename = "isDefault", default)]
+    is_default: bool,
+    #[serde(rename = "isAIEnhancementEnabled", default)]
+    is_ai_enhancement_enabled: bool,
+    #[serde(rename = "selectedPrompt")]
+    selected_prompt: Option<String>,
+    #[serde(rename = "selectedAIProvider")]
+    selected_ai_provider: Option<String>,
+    #[serde(rename = "selectedAIModel")]
+    selected_ai_model: Option<String>,
+    #[serde(rename = "appConfigs")]
+    app_configs: Option<Vec<SyncedApp>>,
+    #[serde(rename = "triggerGroups")]
+    trigger_groups: Option<Vec<SyncedTriggerGroup>>,
+}
+
+/// One of VoiceInk's modes, with the parts this fork can apply.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SyncedMode {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub is_default: bool,
+    pub ai_enhancement_enabled: bool,
+    /// Id of one of the synced prompts.
+    pub prompt_id: Option<String>,
+    /// VoiceInk's provider name, e.g. "Groq".
+    pub ai_provider: Option<String>,
+    pub ai_model: Option<String>,
+    /// The applications of the mode itself and of its trigger groups.
+    pub apps: Vec<SyncedApp>,
+}
+
+fn non_blank(value: Option<String>) -> Option<String> {
+    value
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+pub fn parse_modes(payload: &[u8]) -> Result<Vec<SyncedMode>, String> {
+    let modes = parse_backup(payload)?
+        .mode_configs
+        .unwrap_or_default()
+        .into_iter()
+        .map(|mode| {
+            let mut apps = mode.app_configs.unwrap_or_default();
+            for group in mode.trigger_groups.unwrap_or_default() {
+                apps.extend(group.app_configs.unwrap_or_default());
+            }
+            apps.retain(|app| !app.bundle_identifier.trim().is_empty());
+            apps.dedup_by(|later, earlier| {
+                later
+                    .bundle_identifier
+                    .eq_ignore_ascii_case(&earlier.bundle_identifier)
+            });
+            SyncedMode {
+                id: mode.id,
+                name: mode.name,
+                enabled: mode.is_enabled,
+                is_default: mode.is_default,
+                ai_enhancement_enabled: mode.is_ai_enhancement_enabled,
+                prompt_id: non_blank(mode.selected_prompt),
+                ai_provider: non_blank(mode.selected_ai_provider),
+                ai_model: non_blank(mode.selected_ai_model),
+                apps,
+            }
+        })
+        .collect();
+    Ok(modes)
+}
+
 /// The parts of a VoiceInk backup document this fork reads. Every section
 /// file carries the same document type with only its own fields filled in.
 #[derive(Deserialize)]
@@ -141,6 +239,9 @@ struct BackupFile {
     vocabulary_words: Option<Vec<SyncedWord>>,
     #[serde(rename = "wordReplacements")]
     word_replacements: Option<BTreeMap<String, String>>,
+    /// Named `powerModeConfigs` by older VoiceInk versions.
+    #[serde(rename = "modeConfigs", alias = "powerModeConfigs")]
+    mode_configs: Option<Vec<RawMode>>,
 }
 
 fn parse_backup(payload: &[u8]) -> Result<BackupFile, String> {
@@ -311,7 +412,7 @@ pub(crate) mod fixtures {
 
     pub const FAKE_GROQ_KEY: &str = "gsk_FAKE_key_for_tests_only";
     pub const FAKE_CUSTOM_KEY: &str = "sk-FAKE-custom-endpoint-key";
-    pub const CUSTOM_PROVIDER_ID: &str = "0E1D5C1B-6C0F-4B5C-9E0A-111111111111";
+    pub const CUSTOM_ENDPOINT_ID: &str = "0E1D5C1B-6C0F-4B5C-9E0A-111111111111";
     pub const EMAIL_PROMPT_ID: &str = "5B1E8E0C-2A53-4F3B-A1C3-222222222222";
     pub const NOTES_PROMPT_ID: &str = "9C4D7A2E-8B16-4D0F-B2D4-333333333333";
 
@@ -351,6 +452,59 @@ pub(crate) mod fixtures {
         .unwrap()
     }
 
+    pub const EMAIL_MODE_ID: &str = "A1B2C3D4-0000-4000-8000-555555555555";
+    pub const DEFAULT_MODE_ID: &str = "E5F6A7B8-0000-4000-8000-666666666666";
+
+    pub fn modes_payload() -> Vec<u8> {
+        serde_json::to_vec(&serde_json::json!({
+            "version": "sync",
+            "customPrompts": [],
+            "modeConfigs": [
+                {
+                    "id": EMAIL_MODE_ID,
+                    "name": "Email",
+                    "icon": { "kind": "emoji", "value": "x" },
+                    "appConfigs": [
+                        {
+                            "id": "11111111-0000-4000-8000-000000000001",
+                            "bundleIdentifier": "com.microsoft.Outlook",
+                            "appName": "Microsoft Outlook"
+                        }
+                    ],
+                    "triggerGroups": [
+                        {
+                            "id": "22222222-0000-4000-8000-000000000002",
+                            "name": "Chat",
+                            "appConfigs": [
+                                {
+                                    "id": "33333333-0000-4000-8000-000000000003",
+                                    "bundleIdentifier": "com.tinyspeck.slackmacgap",
+                                    "appName": "Slack"
+                                }
+                            ]
+                        }
+                    ],
+                    "isAIEnhancementEnabled": true,
+                    "selectedPrompt": EMAIL_PROMPT_ID,
+                    "selectedAIProvider": "OpenAI",
+                    "selectedAIModel": "example-openai-model",
+                    "selectedLanguage": "en",
+                    "outputMode": "paste",
+                    "isEnabled": true,
+                    "isDefault": false
+                },
+                {
+                    "id": DEFAULT_MODE_ID,
+                    "name": "Default",
+                    "isAIEnhancementEnabled": false,
+                    "isEnabled": true,
+                    "isDefault": true
+                }
+            ]
+        }))
+        .unwrap()
+    }
+
     pub fn dictionary_payload() -> Vec<u8> {
         serde_json::to_vec(&serde_json::json!({
             "version": "sync",
@@ -367,7 +521,7 @@ pub(crate) mod fixtures {
 
     pub fn preferences_payload() -> Vec<u8> {
         let custom_providers = serde_json::to_vec(&serde_json::json!([{
-            "id": CUSTOM_PROVIDER_ID,
+            "id": CUSTOM_ENDPOINT_ID,
             "name": "Local gateway",
             "baseURL": "https://llm.example.test/v1/chat/completions",
             "models": ["example-large"],
@@ -406,7 +560,7 @@ pub(crate) mod fixtures {
             "provider:groq": FAKE_GROQ_KEY,
             "provider:deepgram": "dg_FAKE_transcription_key",
             "provider:openai": "",
-            (format!("customAIProvider:{CUSTOM_PROVIDER_ID}")): FAKE_CUSTOM_KEY,
+            (format!("customAIProvider:{CUSTOM_ENDPOINT_ID}")): FAKE_CUSTOM_KEY,
             "customModel:4D0C1A77-0000-4000-8000-444444444444": "fake-model-key",
         }))
         .unwrap()
@@ -470,6 +624,39 @@ mod tests {
     }
 
     #[test]
+    fn modes_are_read_with_the_apps_of_their_trigger_groups() {
+        let modes = parse_modes(&modes_payload()).unwrap();
+        assert_eq!(modes.len(), 2);
+
+        let email = &modes[0];
+        assert_eq!(email.id, EMAIL_MODE_ID);
+        assert_eq!(email.name, "Email");
+        assert!(email.enabled && !email.is_default && email.ai_enhancement_enabled);
+        assert_eq!(email.prompt_id.as_deref(), Some(EMAIL_PROMPT_ID));
+        assert_eq!(email.ai_provider.as_deref(), Some("OpenAI"));
+        assert_eq!(email.ai_model.as_deref(), Some("example-openai-model"));
+        let bundles: Vec<&str> = email
+            .apps
+            .iter()
+            .map(|app| app.bundle_identifier.as_str())
+            .collect();
+        assert_eq!(bundles, vec!["com.microsoft.Outlook", "com.tinyspeck.slackmacgap"]);
+
+        let default = &modes[1];
+        assert!(default.is_default && !default.ai_enhancement_enabled);
+        assert_eq!(default.prompt_id, None);
+        assert!(default.apps.is_empty());
+    }
+
+    #[test]
+    fn modes_under_their_older_name_are_read_too() {
+        let payload = br#"{"powerModeConfigs":[{"id":"a","name":"Old"}]}"#;
+        let modes = parse_modes(payload).unwrap();
+        assert_eq!(modes[0].name, "Old");
+        assert!(modes[0].enabled);
+    }
+
+    #[test]
     fn the_dictionary_has_words_and_replacements() {
         let dictionary = parse_dictionary(&dictionary_payload()).unwrap();
         assert_eq!(dictionary.words, vec!["Tauri", "OpenRouter"]);
@@ -503,7 +690,7 @@ mod tests {
         assert_eq!(preferences.enhancement_timeout_secs, Some(20));
         assert_eq!(preferences.custom_base_url, None);
         assert_eq!(preferences.custom_providers.len(), 1);
-        assert_eq!(preferences.custom_providers[0].id, CUSTOM_PROVIDER_ID);
+        assert_eq!(preferences.custom_providers[0].id, CUSTOM_ENDPOINT_ID);
         assert_eq!(
             preferences.custom_providers[0].model(),
             Some("example-large")
@@ -523,7 +710,7 @@ mod tests {
             FAKE_GROQ_KEY.to_string()
         )));
         assert!(keys.contains(&(
-            ApiKeyOwner::CustomProvider(CUSTOM_PROVIDER_ID.to_string()),
+            ApiKeyOwner::CustomProvider(CUSTOM_ENDPOINT_ID.to_string()),
             FAKE_CUSTOM_KEY.to_string()
         )));
         // The blank OpenAI key and the transcription model key are gone.

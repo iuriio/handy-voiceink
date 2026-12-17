@@ -835,6 +835,9 @@ fn specta_builder() -> Builder<tauri::Wry> {
             voiceink::commands::change_voiceink_sync_api_keys_setting,
             voiceink::commands::get_voiceink_sync_status,
             voiceink::commands::voiceink_sync_now,
+            voiceink::commands::change_dictation_modes_enabled_setting,
+            voiceink::commands::update_dictation_modes,
+            voiceink::commands::get_last_dictation_app,
         ])
         .events(collect_events![
             managers::history::HistoryUpdatePayload,
